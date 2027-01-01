@@ -58,7 +58,7 @@
     for (const [k, v] of [
       ['WASD / flechas', 'Moverte y golpear. Q E Z C o el teclado numérico para las diagonales.'],
       ['F', 'Disparar al zombie marcado. El ruido atrae a los demás.'], ['G', 'Lanzar un molotov'], ['T', 'Dejar un despertador: suena a los 4 turnos y atrae a la horda'],
-      ['H / J', 'Botiquín / antiviral'], ['X', 'Cambiar de arma'], ['O', 'Explorar solo hasta ver peligro'], ['Chocar', 'Usa máquinas, cámaras y generadores, o habla con supervivientes.'],
+      ['H / J', 'Botiquín / antiviral'], ['X', 'Cambiar de arma a distancia. El arma cuerpo a cuerpo se usa sola al golpear.'], ['O', 'Explorar solo hasta ver peligro'], ['Chocar', 'Usa máquinas, cámaras y generadores, o habla con supervivientes.'],
       ['Espacio', 'Esperar un turno'], ['Intro', 'Subir la escalera'], ['M', 'Silenciar'],
       ['Ratón / táctil', 'Toca un sitio para ir, o un zombie para atacarlo.'],
     ]) dl.append(el('dt', k), el('dd', v));

@@ -30,6 +30,7 @@
     axe:     { name: 'Hacha',    dmg: [6, 11] },
     katana:  { name: 'Katana',   dmg: [7, 11], sweep: true },
   };
+  const MELEE_USE = { fists: 'los puños', knife: 'el cuchillo', bat: 'el bate', machete: 'el machete', axe: 'el hacha', katana: 'la katana' };
   const MELEE_RANK = ['fists', 'knife', 'bat', 'machete', 'axe', 'katana'];
 
   const GUNS = {
@@ -442,7 +443,7 @@
     const mult = perk(s, 'scavenger') ? 2 : 1;
     let text = `Recoges ${ITEMS[kind].name}.`;
     if (MELEE[kind]) {
-      if (MELEE_RANK.indexOf(kind) > MELEE_RANK.indexOf(p.melee)) p.melee = kind;
+      if (MELEE_RANK.indexOf(kind) > MELEE_RANK.indexOf(p.melee)) { p.melee = kind; text = `Empuñas ${ITEMS[kind].name}. Muévete contra un zombie para golpear.`; }
       else text = `Hay ${ITEMS[kind].name}, pero lo que llevas es mejor.`;
     } else if (kind === 'bullets') { const n = int(s, 4, 7) * mult; p.bullets += n; text = `Recoges ${n} balas.`; }
     else if (kind === 'shells') { const n = int(s, 2, 4) * mult; p.shells += n; text = `Recoges ${n} cartuchos.`; }
@@ -538,7 +539,7 @@
       const p = s.player, key = ammoKey(p.gun), g = GUNS[p.gun];
       const z = findTarget(s, id);
       if (!z) { say(s, 'No hay ningún zombie a la vista.'); return false; }
-      if (!canShoot(s)) { say(s, `Clic. La ${g.name.toLowerCase()} está vacía.`, 'warn'); return false; }
+      if (!canShoot(s)) { say(s, `Clic. ${g.name} sin munición. Pelea con ${MELEE_USE[p.melee]}: muévete contra el zombie.`, 'warn'); return false; }
       p[key] -= g.cost || 1;
       const hit = rnd(s) < hitChance(s, z);
       emit(s, { type: 'shot', gun: p.gun, x0: p.x, y0: p.y, x: z.x, y: z.y, hit });
@@ -599,9 +600,9 @@
     },
     swap(s) {
       const p = s.player;
-      if (p.guns.length < 2) { say(s, 'Solo llevas un arma de fuego.'); return false; }
+      if (p.guns.length < 2) { say(s, `Solo llevas un arma a distancia. Para usar ${MELEE_USE[p.melee]}, muévete contra un zombie que tengas al lado.`, 'info'); return false; }
       p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
-      say(s, `Empuñas la ${GUNS[p.gun].name.toLowerCase()}.`);
+      say(s, `Arma a distancia: ${GUNS[p.gun].name.toLowerCase()}.`);
       return false; // cambiar de arma es gratis
     },
     climb(s) {

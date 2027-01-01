@@ -28,7 +28,7 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 | F / G | Disparar / lanzar molotov |
 | T | Dejar un despertador |
 | H / J | Botiquín / antiviral |
-| X | Cambiar de arma |
+| X | Cambiar de arma a distancia (la de cuerpo a cuerpo se usa sola al golpear) |
 | O | Explorar automáticamente |
 | Espacio / Intro | Esperar / subir la escalera |
 | M / ? | Silenciar / ayuda |
