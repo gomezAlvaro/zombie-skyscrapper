@@ -4,7 +4,9 @@ Roguelike por turnos en el que no bajas a una mazmorra: **subes un rascacielos i
 
 ## Jugar
 
-Abre `index.html` en el navegador. No hay nada que instalar ni compilar.
+**Juega en línea: <https://gomezalvaro.github.io/zombie-skyscrapper/>**
+
+También puedes abrir `index.html` en el navegador. No hay nada que instalar ni compilar.
 
 Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <http://localhost:5173>.
 
@@ -14,6 +16,8 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 - Busca la escalera de subida. Algunas piden una tarjeta de acceso que está en la misma planta.
 - Cada planta que subes te da a elegir una de tres mejoras.
 - **El ruido importa**: un disparo atrae a todo el que lo oiga. El cuerpo a cuerpo es discreto.
+- El despertador hace lo contrario: déjalo en el suelo, aléjate y la horda irá hacia él.
+- Hay salas especiales: armerías vigiladas, nidos, cámaras que revelan el plano, máquinas expendedoras, generadores y supervivientes. Choca con ellos para usarlos.
 - **Los mordiscos infectan**, y la infección avanza sola. Al 100 % se acaba; los antivirales la bajan.
 - En la azotea, pisa el helipuerto para encender la bengala y sobrevive 25 turnos.
 - La muerte es permanente. La partida en curso se guarda sola en el navegador.
@@ -22,6 +26,7 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 | --- | --- |
 | WASD, flechas o teclado numérico | Mover y golpear (Q E Z C en diagonal) |
 | F / G | Disparar / lanzar molotov |
+| T | Dejar un despertador |
 | H / J | Botiquín / antiviral |
 | X | Cambiar de arma |
 | O | Explorar automáticamente |
@@ -36,6 +41,9 @@ También se juega con ratón o pantalla táctil: toca un sitio para ir o un zomb
 | Corredor | Más rápido que tú |
 | Hinchado | Aguanta mucho y revienta al morir: mátalo de lejos |
 | Gritón | Da la alarma a media planta |
+| Escupidor | Escupe bilis infecciosa a distancia |
+| Antidisturbios | Blindado: las balas le hacen la mitad. Usa ballesta o cuerpo a cuerpo |
+| Durmiente | Parece un cadáver hasta que te acercas |
 | Coloso | Te espera en la azotea |
 
 ## Código

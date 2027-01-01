@@ -33,6 +33,7 @@
     shot: () => tone(420, 50, 0.16, 'sawtooth', 0.1), hit: () => tone(160, 70, 0.08), hurt: () => tone(110, 45, 0.2, 'sawtooth', 0.09),
     kill: () => tone(90, 35, 0.25, 'triangle', 0.14), pickup: () => tone(520, 880, 0.1, 'triangle', 0.07), door: () => tone(90, 70, 0.07),
     scream: () => tone(900, 380, 0.5, 'sawtooth', 0.07), fire: () => tone(200, 30, 0.4, 'sawtooth', 0.1), heal: () => tone(330, 660, 0.2, 'sine', 0.08),
+    spit: () => tone(240, 90, 0.18, 'triangle', 0.1), ring: () => tone(1500, 1400, 0.25, 'square', 0.04), wake: () => tone(70, 140, 0.35, 'sawtooth', 0.09), use: () => tone(300, 200, 0.12, 'triangle', 0.08), power: () => tone(50, 160, 0.7, 'sawtooth', 0.07),
     climb: () => tone(260, 520, 0.3, 'triangle', 0.08), flare: () => tone(300, 1400, 0.6, 'sine', 0.07), heli: () => tone(70, 60, 0.9, 'square', 0.1),
   };
 
@@ -56,8 +57,8 @@
     const dl = el('dl', null, 'keys');
     for (const [k, v] of [
       ['WASD / flechas', 'Moverte y golpear. Q E Z C o el teclado numérico para las diagonales.'],
-      ['F', 'Disparar al zombie marcado. El ruido atrae a los demás.'], ['G', 'Lanzar un molotov'],
-      ['H / J', 'Botiquín / antiviral'], ['X', 'Cambiar de arma'], ['O', 'Explorar solo hasta ver peligro'],
+      ['F', 'Disparar al zombie marcado. El ruido atrae a los demás.'], ['G', 'Lanzar un molotov'], ['T', 'Dejar un despertador: suena a los 4 turnos y atrae a la horda'],
+      ['H / J', 'Botiquín / antiviral'], ['X', 'Cambiar de arma'], ['O', 'Explorar solo hasta ver peligro'], ['Chocar', 'Usa máquinas, cámaras y generadores, o habla con supervivientes.'],
       ['Espacio', 'Esperar un turno'], ['Intro', 'Subir la escalera'], ['M', 'Silenciar'],
       ['Ratón / táctil', 'Toca un sitio para ir, o un zombie para atacarlo.'],
     ]) dl.append(el('dt', k), el('dd', v));
@@ -93,7 +94,7 @@
   const placeName = () => (s.floor === ROOF ? 'Azotea' : s.floor === 0 ? 'Vestíbulo' : `Planta ${s.floor}: ${Z.THEMES[s.theme].name}`);
   const target = () => (s.phase === 'play' ? Z.visibleZombies(s)[0] : null);
   const buttons = {};
-  for (const [id, key, label] of [['shoot', 'F', 'Disparar'], ['molotov', 'G', 'Molotov'], ['heal', 'H', 'Botiquín'], ['cure', 'J', 'Antiviral'],
+  for (const [id, key, label] of [['shoot', 'F', 'Disparar'], ['molotov', 'G', 'Molotov'], ['lure', 'T', 'Despertador'], ['heal', 'H', 'Botiquín'], ['cure', 'J', 'Antiviral'],
     ['swap', 'X', 'Cambiar arma'], ['explore', 'O', 'Explorar'], ['wait', 'Espacio', 'Esperar'], ['climb', 'Intro', 'Subir'], ['help', '?', 'Ayuda']]) {
     const b = el('button'); b.type = 'button';
     const name = el('span', label);
@@ -111,6 +112,7 @@
     const m = Z.MELEE[p.melee], bonus = 2 * (p.perks.strong || 0);
     $('melee').textContent = `${m.name} ${m.dmg[0] + bonus}–${m.dmg[1] + bonus}`;
     $('gun').textContent = `${Z.GUNS[p.gun].name} (${ammo})`;
+    const loaded = Z.canShoot(s);
     $('kills').textContent = s.kills; $('turn').textContent = s.turn;
     $('perks').textContent = Object.entries(p.perks).map(([k, n]) => Z.PERKS[k].name + (n > 1 ? ` ×${n}` : '')).join(', ');
     $('tower').replaceChildren(...Array.from({ length: ROOF + 1 }, (_, i) => {
@@ -120,7 +122,8 @@
     $('log').replaceChildren(...s.log.slice(-40).map((l) => el('p', l.text, `${l.tone} ${l.turn >= s.turn - 1 ? 'new' : ''}`)));
     $('log').scrollTop = $('log').scrollHeight;
     const up = s.tiles[at(p.x, p.y)] === T.UP;
-    buttons.shoot.set(t && ammo ? `Disparar ${Math.round(Z.hitChance(s, t) * 100)} %` : 'Disparar', !t || !ammo);
+    buttons.shoot.set(t && loaded ? `Disparar ${Math.round(Z.hitChance(s, t) * 100)} %` : 'Disparar', !t || !loaded);
+    buttons.lure.set(`Despertador ×${p.lure}`, !p.lure);
     buttons.molotov.set(`Molotov ×${p.molotov}`, !p.molotov);
     buttons.heal.set(`Botiquín ×${p.medkit}`, !p.medkit || p.hp === p.max, p.medkit > 0 && p.hp < p.max * 0.4);
     buttons.cure.set(`Antiviral ×${p.cure}`, !p.cure || !p.infection, p.cure > 0 && p.infection > 55);
@@ -172,7 +175,7 @@
     ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
   };
-  const KEYS = { KeyF: 'shoot', KeyG: 'molotov', KeyH: 'heal', KeyJ: 'cure', KeyX: 'swap', KeyO: 'explore', Space: 'wait', Numpad5: 'wait', Enter: 'climb', NumpadEnter: 'climb' };
+  const KEYS = { KeyF: 'shoot', KeyG: 'molotov', KeyT: 'lure', KeyH: 'heal', KeyJ: 'cure', KeyX: 'swap', KeyO: 'explore', Space: 'wait', Numpad5: 'wait', Enter: 'climb', NumpadEnter: 'climb' };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

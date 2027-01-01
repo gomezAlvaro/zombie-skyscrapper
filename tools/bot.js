@@ -1,6 +1,6 @@
 // Bot sencillo que juega con la misma información que un jugador. Sirve para probar y equilibrar.
 import '../src/engine.js';
-const { act, choosePerk, exploreStep, stepTo, visibleZombies, cheb, ammoKey, at, T, W, H, ROOF } = globalThis.ZS;
+const { act, choosePerk, exploreStep, stepTo, visibleZombies, cheb, canShoot, usable, at, T, W, ROOF } = globalThis.ZS;
 
 export function botStep(s) {
   if (s.phase === 'perk') return choosePerk(s, 0);
@@ -11,12 +11,15 @@ export function botStep(s) {
   if (foes.length) {
     const z = foes[0], d = cheb(z, p);
     if (foes.length >= 3 && p.molotov && d >= 3) return act(s, { type: 'molotov' });
-    if (!p[ammoKey(p.gun)] && p.guns.some((g) => p[ammoKey(g)])) act(s, { type: 'swap' });
+    for (let i = 0; i < p.guns.length && !canShoot(s); i++) act(s, { type: 'swap' });
     const worth = foes.length > 1 || z.type !== 'walker' || p.hp < p.max * 0.5;
-    if (p[ammoKey(p.gun)] && d <= 6 && worth) return act(s, { type: 'shoot' });
+    if (canShoot(s) && d <= 6 && worth) return act(s, { type: 'shoot' });
     if (d <= 1) return act(s, { type: 'move', dx: z.x - p.x, dy: z.y - p.y });
     if (d <= 3) return act(s, { type: 'wait' });
   }
+  const i = s.tiles.findIndex((t, k) => usable(t) && s.seen[k] && !s.used[k] && (t !== T.VENDING || p.hp < p.max - 9));
+  const toUse = i >= 0 && !foes.length && stepTo(s, i % W, Math.floor(i / W));
+  if (toUse) return act(s, { type: 'move', ...toUse });
   const tile = s.tiles[at(p.x, p.y)];
   if (s.floor === ROOF) {
     if (tile === T.PAD) return act(s, { type: 'wait' });

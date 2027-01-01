@@ -100,3 +100,71 @@ test('azotea: bengala, espera y rescate', () => {
   assert.ok(boss, 'aparece el coloso');
   assert.ok(Z.score(s) > 1000);
 });
+
+test('los aparatos se usan una vez al chocar con ellos y nadie los pisa', () => {
+  const s = arena(), i = at(11, 10), push = () => Z.act(s, { type: 'move', dx: 1, dy: 0 });
+  s.tiles[i] = T.VENDING;
+  assert.equal(push(), false, 'con la vida llena no se gasta');
+  s.player.hp = 10;
+  const far = put(s, 'walker', 17, 10, { energy: -9999 });
+  assert.equal(push(), true);
+  assert.equal(s.player.hp, 20);
+  assert.ok(far.target, 'hace ruido');
+  assert.equal(push(), false);
+  assert.equal(s.player.x, 10);
+  s.zombies = [];
+  s.tiles[i] = T.CAMERAS; s.used = {};
+  push();
+  assert.ok(s.seen.every(Boolean));
+});
+
+test('el generador devuelve la luz en un apagón', () => {
+  const s = arena();
+  s.theme = 'blackout'; s.tiles[at(11, 10)] = T.GENERATOR;
+  Z.act(s, { type: 'wait' });
+  const before = s.vis.filter(Boolean).length;
+  Z.act(s, { type: 'move', dx: 1, dy: 0 });
+  assert.ok(s.vis.filter(Boolean).length > before * 2);
+});
+
+test('el durmiente no se puede fijar como blanco hasta que se levanta', () => {
+  const s = arena(), z = put(s, 'lurker', 14, 10, { dormant: true });
+  assert.equal(Z.visibleZombies(s).length, 0);
+  for (let i = 0; i < 3; i++) Z.act(s, { type: 'move', dx: 1, dy: 0 });
+  Z.act(s, { type: 'wait' });
+  assert.equal(z.dormant, false);
+  assert.equal(Z.visibleZombies(s).length, 1);
+});
+
+test('el despertador atrae a la horda hacia donde se dejó', () => {
+  const s = arena(), z = put(s, 'walker', 24, 10, { energy: -99999 });
+  s.player.lure = 1;
+  assert.ok(Z.act(s, { type: 'lure' }));
+  for (let i = 0; i < 2; i++) Z.act(s, { type: 'wait' });
+  assert.equal(z.target, null);
+  for (let i = 0; i < 2; i++) Z.act(s, { type: 'wait' });
+  assert.deepEqual(z.target, { x: 10, y: 10 });
+  for (let i = 0; i < 10; i++) Z.act(s, { type: 'wait' });
+  assert.equal(s.lures.length, 0);
+});
+
+test('armas nuevas: fusil gasta dos balas, la katana barre, la ballesta atraviesa blindaje', () => {
+  const s = arena(), p = s.player;
+  Object.assign(p, { guns: ['rifle'], gun: 'rifle', bullets: 3 });
+  put(s, 'walker', 13, 10, { hp: 999, energy: -99999 });
+  assert.ok(Z.act(s, { type: 'shoot' }));
+  assert.equal(p.bullets, 1);
+  assert.equal(Z.act(s, { type: 'shoot' }), false);
+  s.zombies = [];
+  p.melee = 'katana';
+  const pair = [put(s, 'walker', 11, 10, { hp: 99, energy: -9999 }), put(s, 'walker', 9, 10, { hp: 99, energy: -9999 })];
+  Z.act(s, { type: 'move', dx: 1, dy: 0 });
+  assert.ok(pair.every((z) => z.hp < 99));
+  for (const [gun, min, max] of [['pistol', 3, 5], ['crossbow', 7, 11]]) {
+    s.zombies = [];
+    Object.assign(p, { guns: [gun], gun, bullets: 99, bolts: 99 });
+    const z = put(s, 'riot', 12, 10, { hp: 999, energy: -99999 });
+    while (z.hp === 999) Z.act(s, { type: 'shoot' });
+    assert.ok(999 - z.hp >= min && 999 - z.hp <= max, gun);
+  }
+});
