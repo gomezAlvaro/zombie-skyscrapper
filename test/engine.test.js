@@ -237,3 +237,16 @@ test('personajes: el bombero no dispara y el conserje ve la escalera', () => {
   assert.ok(jan.seen[jan.tiles.indexOf(T.UP)]);
   assert.ok(Z.newGame(3, 'janitor').player !== jan.player);
 });
+
+test('la horda avisa, sube si te entretienes y deja en paz a quien va rápido', () => {
+  const s = Z.newGame(8);
+  const calm = () => { s.zombies = []; s.player.hp = s.player.max; Z.act(s, { type: 'wait' }); };
+  const start = s.tiles.indexOf(T.DOWN);
+  s.tiles[start] = T.FLOOR; s.tiles[s.tiles.indexOf(T.UP)] = T.DOWN; // entrada lejos del jugador
+  for (let i = 0; i < Z.HORDE_AFTER - 1; i++) calm();
+  assert.equal(s.zombies.length, 0);
+  assert.ok(s.log.some((l) => l.text.startsWith('Se oyen pasos')));
+  calm();
+  assert.equal(s.zombies.length, 1);
+  assert.ok(s.zombies[0].target);
+});

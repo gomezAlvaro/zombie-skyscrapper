@@ -7,6 +7,7 @@
   const ROOF = 8; // plantas 0..7 son interiores; la 8 es la azotea
   const SAVE_VERSION = 3;
   const BOSS_FLOOR = 4;
+  const HORDE_AFTER = 210, HORDE_EVERY = 14; // turnos en una planta antes de que suba la horda, y su ritmo
 
   const T = { FLOOR: 0, WALL: 1, DOOR: 2, OPEN: 3, DESK: 4, UP: 5, DOWN: 6, PAD: 7, VENDING: 8, CAMERAS: 9, GENERATOR: 10, SURVIVOR: 11, BARRED: 12 };
 
@@ -330,7 +331,7 @@
     s.floor = floor;
     s.theme = floor === ROOF ? 'roof' : floor === BOSS_FLOOR ? 'boss' : floor === 0 ? 'lobby'
       : weighted(s, { office: 4, clinic: 2, security: 2, kitchen: 2, blackout: floor < 2 ? 0 : 2 });
-    Object.assign(s, { zombies: [], items: [], fire: [], needCard: false, lit: false, used: {}, lures: [], bars: {}, heli: { state: 'none', t: 0 } });
+    Object.assign(s, { zombies: [], items: [], fire: [], needCard: false, lit: false, used: {}, lures: [], bars: {}, arrived: s.turn, heli: { state: 'none', t: 0 } });
     s.seen = new Array(W * H).fill(0);
     s.vis = new Array(W * H).fill(0);
     let start = null;
@@ -349,7 +350,7 @@
     };
     const drop = (kind, ok = () => true) => { const c = take(ok); if (c) s.items.push({ kind, x: c.x, y: c.y }); return c; };
 
-    const n = floor === ROOF ? 5 : floor === BOSS_FLOOR ? 7 : 6 + Math.floor(floor * 2.5) + int(s, 0, 2);
+    const n = floor === ROOF ? 5 : floor === BOSS_FLOOR ? 8 : 8 + Math.floor(floor * 2.5) + int(s, 0, 2);
     for (let i = 0; i < n; i++) {
       const c = take((p) => p.d > 9);
       if (c) addZombie(s, weighted(s, zombieTable(floor)), c.x, c.y);
@@ -386,7 +387,7 @@
       for (const g of s.player.guns) loot[g] = 0;
       if (s.player.guns.includes('crossbow')) loot.bolts = 3;
       if (floor === 0) drop('knife', (p) => p.d < 14);
-      for (let i = int(s, 4, 6); i > 0; i--) drop(weighted(s, loot));
+      for (let i = int(s, 4, 5); i > 0; i--) drop(weighted(s, loot));
       if (floor > 1 && !s.needCard && rnd(s) < 0.35 && drop('card', (p) => p.d > 12)) s.needCard = true;
       say(s, floor === 0
         ? 'La calle está perdida. Sube: dicen por radio que hay un helicóptero en la azotea.'
@@ -714,7 +715,7 @@
     const p = s.player;
     p.perks[k] = perk(s, k) + 1;
     if (k === 'tough') { p.max += 8; p.hp += 8; }
-    p.hp = Math.min(p.max, p.hp + 5); // un respiro en el rellano
+    p.hp = Math.min(p.max, p.hp + 3); // un respiro en el rellano
     s.perkChoices = [];
     s.phase = 'play';
     enterFloor(s, s.floor + 1);
@@ -847,12 +848,12 @@
       }
     }
     if (near <= 1 && z.target) {
-      if (rnd(s) < (perk(s, 'dodge') ? 0.36 : 0.2)) { emit(s, { type: 'miss', x: p.x, y: p.y }); return; }
+      if (rnd(s) < (perk(s, 'dodge') ? 0.32 : 0.15)) { emit(s, { type: 'miss', x: p.x, y: p.y }); return; }
       if (rnd(s) < (perk(s, 'immune') ? 0.09 : 0.18)) {
         infect(s, int(s, 6, 11));
         say(s, `El ${def.name} te muerde. Notas la fiebre.`, 'bad');
       } else say(s, `El ${def.name} te golpea.`);
-      hurtPlayer(s, int(s, ...def.dmg) + Math.floor(s.floor / 3), `Te ha devorado un ${def.name}.`);
+      hurtPlayer(s, int(s, ...def.dmg) + Math.floor(s.floor / 2), `Te ha devorado un ${def.name}.`);
       return;
     }
     if (z.target) {
@@ -901,6 +902,19 @@
     }
   }
 
+  // Quien se entretiene tiene compañía: la horda sube por la escalera de la que vienes.
+  function hordeTurn(s) {
+    const t = s.turn - s.arrived - HORDE_AFTER, p = s.player;
+    if (s.floor === ROOF || !(t >= -30)) return;
+    if (t === -30) say(s, 'Se oyen pasos subiendo por la escalera. No te queda mucho tiempo.', 'warn');
+    if (t === 0) { say(s, '¡La horda ha llegado a tu planta!', 'bad'); emit(s, { type: 'horde' }); }
+    if (t < 0 || t % HORDE_EVERY) return;
+    const i = s.tiles.indexOf(T.DOWN), x = i % W, y = (i - x) / W;
+    if (i < 0 || zombieAt(s, x, y) || cheb({ x, y }, p) < 2) return;
+    const type = weighted(s, { ...zombieTable(s.floor), lurker: 0, screamer: 0, runner: 3 + s.floor });
+    addZombie(s, type, x, y).target = { x: p.x, y: p.y };
+  }
+
   function endTurn(s) {
     const p = s.player;
     s.turn++;
@@ -922,7 +936,7 @@
     }
     s.fire = s.fire.filter((f) => f.t > 0);
     if (p.infection > 0 && s.turn % 12 === 0) infect(s, 1);
-    if (s.phase === 'play' && s.floor === ROOF) heliTurn(s);
+    if (s.phase === 'play') { hordeTurn(s); if (s.floor === ROOF) heliTurn(s); }
   }
 
   function act(s, action) {
@@ -976,7 +990,7 @@
   const score = (s) => s.floor * 100 + s.kills * 10 + (s.phase === 'won' ? 1000 + Math.max(0, 1500 - s.turn) : 0);
 
   globalThis.ZS = {
-    W, H, ROOF, SAVE_VERSION, T, ZOMBIES, MELEE, GUNS, ITEMS, THEMES, PERKS, ROOMS, CLASSES, REWARDS, BAR_HP, BOSS_FLOOR, doorNear, chargePath,
+    W, H, ROOF, SAVE_VERSION, T, ZOMBIES, MELEE, GUNS, ITEMS, THEMES, PERKS, ROOMS, CLASSES, REWARDS, BAR_HP, BOSS_FLOOR, HORDE_AFTER, HORDE_EVERY, doorNear, chargePath,
     at, cheb, passable, usable, isDark, canShoot, bfs, newGame, enterFloor, act, choosePerk, stepTo, exploreStep,
     visibleZombies, zombieAt, hitChance, ammoKey, score,
   };

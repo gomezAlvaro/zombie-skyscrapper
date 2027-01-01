@@ -35,7 +35,12 @@ export function botStep(s) {
     const step = stepTo(s, 38, 14) || exploreStep(s);
     return act(s, step ? { type: 'move', ...step } : { type: 'wait' });
   }
-  const step = exploreStep(s);
+  // Con la horda encima deja de saquear y va a la escalera, si ya sabe dónde está.
+  const late = s.turn - s.arrived > ZS.HORDE_AFTER - 30 && (!s.needCard || p.card);
+  const up = s.tiles.indexOf(T.UP);
+  const flee = late && stepTo(s, up % W, Math.floor(up / W));
+  if (late && tile === T.UP) return act(s, { type: 'climb' });
+  const step = flee || exploreStep(s);
   if (step) return act(s, { type: 'move', ...step });
   if (tile === T.UP && s.needCard && !p.card) { // a por quien tiene la tarjeta
     const z = s.zombies.find((o) => o.type === 'director');

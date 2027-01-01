@@ -35,6 +35,7 @@
     scream: () => tone(900, 380, 0.5, 'sawtooth', 0.07), fire: () => tone(200, 30, 0.4, 'sawtooth', 0.1), heal: () => tone(330, 660, 0.2, 'sine', 0.08),
     spit: () => tone(240, 90, 0.18, 'triangle', 0.1), ring: () => tone(1500, 1400, 0.25, 'square', 0.04), wake: () => tone(70, 140, 0.35, 'sawtooth', 0.09), use: () => tone(300, 200, 0.12, 'triangle', 0.08), power: () => tone(50, 160, 0.7, 'sawtooth', 0.07),
     pound: () => tone(85, 45, 0.12, 'square', 0.07), crash: () => tone(130, 30, 0.45, 'sawtooth', 0.13),
+    horde: () => tone(60, 200, 0.9, 'sawtooth', 0.1),
     climb: () => tone(260, 520, 0.3, 'triangle', 0.08), flare: () => tone(300, 1400, 0.6, 'sine', 0.07), heli: () => tone(70, 60, 0.9, 'square', 0.1),
   };
 

@@ -18,6 +18,7 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 - En la planta 4 espera el director. Avisa antes de embestir: apártate para que se estampe y pégale mientras está aturdido.
 - Busca la escalera de subida. Algunas piden una tarjeta de acceso que está en la misma planta.
 - Cada planta que subes te da a elegir una de tres mejoras.
+- **No te entretengas**: a los 210 turnos en una planta, la horda empieza a subir por la escalera. Avisa 30 turnos antes.
 - **El ruido importa**: un disparo atrae a todo el que lo oiga. El cuerpo a cuerpo es discreto.
 - El despertador hace lo contrario: déjalo en el suelo, aléjate y la horda irá hacia él.
 - Hay salas especiales: armerías vigiladas, nidos, cámaras que revelan el plano, máquinas expendedoras, generadores y supervivientes. Choca con ellos para usarlos.
