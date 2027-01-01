@@ -5,9 +5,10 @@
 
   const W = 48, H = 28;
   const ROOF = 8; // plantas 0..7 son interiores; la 8 es la azotea
-  const SAVE_VERSION = 2;
+  const SAVE_VERSION = 3;
+  const BOSS_FLOOR = 4;
 
-  const T = { FLOOR: 0, WALL: 1, DOOR: 2, OPEN: 3, DESK: 4, UP: 5, DOWN: 6, PAD: 7, VENDING: 8, CAMERAS: 9, GENERATOR: 10, SURVIVOR: 11 };
+  const T = { FLOOR: 0, WALL: 1, DOOR: 2, OPEN: 3, DESK: 4, UP: 5, DOWN: 6, PAD: 7, VENDING: 8, CAMERAS: 9, GENERATOR: 10, SURVIVOR: 11, BARRED: 12 };
 
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
 
@@ -19,6 +20,7 @@
     spitter:  { name: 'escupidor', hp: 9,  dmg: [1, 3],  speed: 70 },
     riot:     { name: 'antidisturbios', hp: 16, dmg: [3, 5], speed: 60, armor: true },
     lurker:   { name: 'durmiente', hp: 9,  dmg: [3, 5],  speed: 100 },
+    director: { name: 'director',  hp: 50, dmg: [3, 6],  speed: 80 },
     colossus: { name: 'coloso',    hp: 55, dmg: [6, 10], speed: 60 },
   };
 
@@ -46,6 +48,8 @@
     molotov: { name: 'un cóctel molotov' },
     bullets: { name: 'balas' },
     shells:  { name: 'cartuchos' },
+    pistol:  { name: 'una pistola' },
+    planks:  { name: 'unas tablas' },
     shotgun: { name: 'una escopeta' },
     crossbow: { name: 'una ballesta' },
     rifle:   { name: 'un fusil' },
@@ -66,6 +70,7 @@
     security: { name: 'Seguridad',    loot: { bullets: 7, shells: 4, shotgun: 2, rifle: 2 } },
     kitchen:  { name: 'Restaurante',  loot: { molotov: 5, knife: 2, machete: 3 } },
     blackout: { name: 'Apagón',       dark: true },
+    boss:     { name: 'Dirección' },
     roof:     { name: 'Azotea' },
   };
 
@@ -80,6 +85,20 @@
     dodge:     { name: 'Reflejos',      text: 'Esquivas más golpes cuerpo a cuerpo', once: true },
     adrenaline: { name: 'Adrenalina',   text: 'Matar cuerpo a cuerpo te cura 2', once: true },
     medic:     { name: 'Enfermería',    text: 'Los botiquines curan 8 más', once: true },
+  };
+
+  const CLASSES = {
+    cop:     { name: 'Policía', text: 'Pistola, 24 balas y mejor puntería. Sus disparos hacen más ruido.', stats: { bullets: 24, melee: 'knife' } },
+    fire:    { name: 'Bombero', text: 'Hacha y mucha más vida. Empieza sin arma a distancia.', stats: { melee: 'axe', guns: [], gun: null, bullets: 0, hp: 38, max: 38 } },
+    nurse:   { name: 'Enfermera', text: 'Tres botiquines, dos antivirales y resiste mejor la infección. Golpea más flojo.', stats: { medkit: 3, cure: 2, bullets: 12, melee: 'knife' } },
+    janitor: { name: 'Conserje', text: 'Conoce el edificio: ve siempre la escalera. Lleva tablas y despertadores.', stats: { planks: 3, lure: 2, bullets: 12, melee: 'bat' } },
+  };
+
+  // Botín a elegir al derrotar al director.
+  const REWARDS = {
+    rest:    { name: 'Botiquín de dirección', text: 'Te cura del todo, quita la infección y suma 6 de vida máxima' },
+    arsenal: { name: 'Caja fuerte', text: 'Un fusil, 20 balas y 2 molotovs' },
+    blade:   { name: 'Katana de la pared', text: 'Golpea a todos los zombies que tengas pegados' },
   };
 
   const ROOMS = {
@@ -112,13 +131,13 @@
   const at = (x, y) => y * W + x;
   const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-  const usable = (t) => t >= T.VENDING;
-  const passable = (t) => t !== T.WALL && t !== T.DESK && !usable(t);
+  const usable = (t) => t >= T.VENDING && t <= T.SURVIVOR;
+  const passable = (t) => t !== T.WALL && t !== T.DESK && t !== T.BARRED && !usable(t);
   const isDark = (s) => !!THEMES[s.theme].dark && !s.lit;
-  const opaque = (t) => t === T.WALL || t === T.DOOR;
+  const opaque = (t) => t === T.WALL || t === T.DOOR || t === T.BARRED;
   const zombieAt = (s, x, y) => s.zombies.find((z) => z.x === x && z.y === y);
 
-  function bfs(s, x, y, { max = Infinity, seenOnly = false } = {}) {
+  function bfs(s, x, y, { max = Infinity, seenOnly = false, barred = false } = {}) {
     const dist = new Array(W * H).fill(-1);
     const queue = [at(x, y)];
     dist[queue[0]] = 0;
@@ -129,7 +148,7 @@
         const nx = cx + dx, ny = cy + dy;
         if (!inside(nx, ny)) continue;
         const n = at(nx, ny);
-        if (dist[n] !== -1 || !passable(s.tiles[n]) || (seenOnly && !s.seen[n])) continue;
+        if (dist[n] !== -1 || !(passable(s.tiles[n]) || (barred && s.tiles[n] === T.BARRED)) || (seenOnly && !s.seen[n])) continue;
         dist[n] = dist[c] + 1;
         queue.push(n);
       }
@@ -211,7 +230,13 @@
     // Un pasillo central cruza la planta; las oficinas quedan a ambos lados.
     const c = int(s, 11, 13);
     for (let x = 0; x < W; x++) { set(x, c - 1, T.WALL); set(x, c + 3, T.WALL); }
-    divide(1, 1, W - 2, c - 2);
+    let hall = null;
+    if (s.floor === BOSS_FLOOR) { // el despacho del director ocupa casi toda la mitad superior
+      const x = int(s, 14, 18);
+      hall = { x0: x + 1, y0: 1, x1: W - 2, y1: c - 2 };
+      for (let y = 1; y <= c - 2; y++) set(x, y, T.WALL);
+      divide(1, 1, x - 1, c - 2);
+    } else divide(1, 1, W - 2, c - 2);
     divide(1, c + 4, W - 2, H - 2);
 
     const openDoors = (ys, n) => {
@@ -231,16 +256,17 @@
 
     const mid = (r) => ({ x: (r.x0 + r.x1) >> 1, y: (r.y0 + r.y1) >> 1 });
     const start = mid(pick(s, rooms));
+    if (hall) rooms.push(hall);
     const dist = bfs(s, start.x, start.y);
     if (t.some((v, i) => passable(v) && dist[i] < 0)) return null;
     const far = rooms.map(mid).sort((a, b) => dist[at(b.x, b.y)] - dist[at(a.x, a.y)]);
-    const exit = pick(s, far.slice(0, 2));
+    const exit = hall ? mid(hall) : pick(s, far.slice(0, 2));
     if (dist[at(exit.x, exit.y)] < 18) return null;
     set(start.x, start.y, T.DOWN);
     set(exit.x, exit.y, T.UP);
     const specials = placeSpecials(s, rooms.filter((q) => ![start, exit].some((p) => inRoom(q, p))));
     scatter(s, T.DESK, 26, 3, 1);
-    return { ...start, specials };
+    return { ...start, specials, hall };
   }
 
   const inRoom = (q, p) => p.x >= q.x0 && p.x <= q.x1 && p.y >= q.y0 && p.y <= q.y1;
@@ -302,9 +328,9 @@
 
   function enterFloor(s, floor) {
     s.floor = floor;
-    s.theme = floor === ROOF ? 'roof' : floor === 0 ? 'lobby'
+    s.theme = floor === ROOF ? 'roof' : floor === BOSS_FLOOR ? 'boss' : floor === 0 ? 'lobby'
       : weighted(s, { office: 4, clinic: 2, security: 2, kitchen: 2, blackout: floor < 2 ? 0 : 2 });
-    Object.assign(s, { zombies: [], items: [], fire: [], needCard: false, lit: false, used: {}, lures: [], heli: { state: 'none', t: 0 } });
+    Object.assign(s, { zombies: [], items: [], fire: [], needCard: false, lit: false, used: {}, lures: [], bars: {}, heli: { state: 'none', t: 0 } });
     s.seen = new Array(W * H).fill(0);
     s.vis = new Array(W * H).fill(0);
     let start = null;
@@ -323,12 +349,17 @@
     };
     const drop = (kind, ok = () => true) => { const c = take(ok); if (c) s.items.push({ kind, x: c.x, y: c.y }); return c; };
 
-    const n = floor === ROOF ? 5 : 6 + Math.floor(floor * 2.2) + int(s, 0, 2);
+    const n = floor === ROOF ? 5 : floor === BOSS_FLOOR ? 7 : 6 + Math.floor(floor * 2.5) + int(s, 0, 2);
     for (let i = 0; i < n; i++) {
       const c = take((p) => p.d > 9);
       if (c) addZombie(s, weighted(s, zombieTable(floor)), c.x, c.y);
     }
 
+    if (start.hall) {
+      const c = take((p) => inRoom(start.hall, p) && p.d > 9);
+      addZombie(s, 'director', c.x, c.y);
+      s.needCard = true; // la lleva él
+    }
     for (const { kind, room } of start.specials || []) {
       const here = (p) => inRoom(room, p);
       if (kind === 'armory') {
@@ -348,7 +379,7 @@
       const loot = {
         bullets: 6, shells: s.player.guns.includes('shotgun') ? 4 : 0, medkit: 3, cure: 2.5, molotov: 2,
         knife: floor < 2 ? 3 : 0, bat: floor < 4 ? 2 : 0, machete: floor > 1 ? 1.5 : 0, axe: floor > 3 ? 2 : 0,
-        katana: floor > 4 ? 1 : 0, crossbow: floor > 0 ? 1.5 : 0, rifle: floor > 3 ? 1 : 0, bolts: 0, lure: 2,
+        katana: floor > 4 ? 1 : 0, crossbow: floor > 0 ? 1.5 : 0, rifle: floor > 3 ? 1 : 0, bolts: 0, lure: 2, planks: 2.5, pistol: 3,
         shotgun: floor > 1 ? 1.5 : 0,
       };
       for (const [k, v] of Object.entries(THEMES[s.theme].loot || {})) loot[k] = (loot[k] || 0) + v;
@@ -356,22 +387,30 @@
       if (s.player.guns.includes('crossbow')) loot.bolts = 3;
       if (floor === 0) drop('knife', (p) => p.d < 14);
       for (let i = int(s, 4, 6); i > 0; i--) drop(weighted(s, loot));
-      if (floor > 1 && rnd(s) < 0.35 && drop('card', (p) => p.d > 12)) s.needCard = true;
+      if (floor > 1 && !s.needCard && rnd(s) < 0.35 && drop('card', (p) => p.d > 12)) s.needCard = true;
       say(s, floor === 0
         ? 'La calle está perdida. Sube: dicen por radio que hay un helicóptero en la azotea.'
         : `Planta ${floor}: ${THEMES[s.theme].name}.${THEMES[s.theme].dark ? ' No hay luz.' : ''}`, 'info');
-      if (s.needCard) say(s, 'La escalera de esta planta pide una tarjeta de acceso.', 'warn');
+      if (start.hall) say(s, 'El director sigue en su despacho, y lleva encima la tarjeta de la escalera.', 'warn');
+      else if (s.needCard) say(s, 'La escalera de esta planta pide una tarjeta de acceso.', 'warn');
     }
+    if (s.player.cls === 'janitor' && floor !== ROOF) revealExit(s);
     computeFov(s);
   }
 
-  function newGame(seed = (Math.random() * 2 ** 31) | 0) {
+  function revealExit(s) {
+    const up = s.tiles.indexOf(T.UP), x = up % W, y = (up - x) / W;
+    for (const [dx, dy] of [[0, 0], ...DIRS]) s.seen[at(x + dx, y + dy)] = 1;
+  }
+
+  function newGame(seed = (Math.random() * 2 ** 31) | 0, cls = 'cop') {
     const s = {
       v: SAVE_VERSION, seed, rng: seed | 0, turn: 0, kills: 0, nextId: 1, phase: 'play',
       log: [], events: [], perkChoices: [], cause: '',
       player: {
         x: 0, y: 0, hp: 32, max: 32, infection: 0, melee: 'fists', guns: ['pistol'], gun: 'pistol',
-        bullets: 10, shells: 0, bolts: 0, lure: 0, medkit: 1, cure: 0, molotov: 0, card: false, perks: {},
+        bullets: 10, shells: 0, bolts: 0, lure: 0, medkit: 1, cure: 0, molotov: 0, planks: 1, card: false, perks: {},
+        cls, ...structuredClone(CLASSES[cls].stats),
       },
     };
     enterFloor(s, 0);
@@ -393,7 +432,7 @@
   }
 
   function noise(s, x, y, r) {
-    const d = bfs(s, x, y, { max: r });
+    const d = bfs(s, x, y, { max: r, barred: true });
     for (const z of s.zombies) if (d[at(z.x, z.y)] >= 0) { z.target = { x, y }; wake(s, z); }
   }
 
@@ -408,12 +447,14 @@
     say(s, cause, 'bad');
   }
   function infect(s, n) {
+    if (s.player.cls === 'nurse' && n > 1) n = Math.ceil(n * 0.6);
     s.player.infection = Math.min(100, s.player.infection + n);
     if (s.player.infection >= 100 && s.phase === 'play') die(s, 'La infección te ha vencido. Ahora eres uno de ellos.');
   }
 
   function hurtZombie(s, z, n) {
     if (z.hp <= 0) return;
+    if (z.stun > 0) n *= 2;
     z.hp -= n;
     z.dormant = false;
     z.target = { x: s.player.x, y: s.player.y };
@@ -422,7 +463,12 @@
     s.zombies = s.zombies.filter((o) => o !== z);
     s.kills++;
     emit(s, { type: 'kill', x: z.x, y: z.y });
-    if (z.type === 'fat') {
+    if (z.type === 'director') {
+      s.player.card = true;
+      s.perkChoices = Object.keys(REWARDS);
+      if (s.phase === 'play') s.phase = 'reward';
+      say(s, 'El director cae. Le quitas la tarjeta de la escalera.', 'good');
+    } else if (z.type === 'fat') {
       say(s, 'El hinchado revienta.', 'warn');
       emit(s, { type: 'burst', x: z.x, y: z.y });
       for (const o of s.zombies.filter((o) => cheb(o, z) <= 1)) hurtZombie(s, o, 5);
@@ -462,22 +508,23 @@
   function melee(s, z) {
     const w = MELEE[s.player.melee];
     const foes = w.sweep ? s.zombies.filter((o) => o === z || (!o.dormant && cheb(o, s.player) <= 1)) : [z];
+    const weak = s.player.cls === 'nurse' ? 1 : 0;
     const before = s.kills;
-    for (const o of foes) hurtZombie(s, o, int(s, ...w.dmg) + 2 * perk(s, 'strong'));
-    if (perk(s, 'adrenaline') && s.kills > before && s.phase === 'play') s.player.hp = Math.min(s.player.max, s.player.hp + 2);
+    for (const o of foes) hurtZombie(s, o, Math.max(1, int(s, ...w.dmg) + 2 * perk(s, 'strong') - weak));
+    if (perk(s, 'adrenaline') && s.kills > before && s.phase !== 'dead') s.player.hp = Math.min(s.player.max, s.player.hp + 2);
     if (w.stun && z.hp > 0 && rnd(s) < w.stun) { z.energy -= 100; say(s, `El ${ZOMBIES[z.type].name} se tambalea.`); }
     noise(s, s.player.x, s.player.y, 4);
   }
 
-  const ammoKey = (gun) => GUNS[gun].ammo || (gun === 'shotgun' ? 'shells' : 'bullets');
-  const canShoot = (s, gun = s.player.gun) => s.player[ammoKey(gun)] >= (GUNS[gun].cost || 1);
+  const ammoKey = (gun) => GUNS[gun]?.ammo || (gun === 'shotgun' ? 'shells' : 'bullets');
+  const canShoot = (s, gun = s.player.gun) => !!gun && s.player[ammoKey(gun)] >= (GUNS[gun].cost || 1);
   const visibleZombies = (s) => s.zombies.filter((z) => !z.dormant && s.vis[at(z.x, z.y)])
     .sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y));
   const findTarget = (s, id) => { const v = visibleZombies(s); return id == null ? v[0] : s.zombies.find((z) => z.id === id && s.vis[at(z.x, z.y)]); };
 
   function hitChance(s, z) {
     const g = GUNS[s.player.gun];
-    return Math.max(0.15, Math.min(0.98, g.hit - g.falloff * cheb(s.player, z) + 0.12 * perk(s, 'aim')));
+    return Math.max(0.15, Math.min(0.98, g.hit - g.falloff * cheb(s.player, z) + 0.12 * perk(s, 'aim') + (s.player.cls === 'cop' ? 0.06 : 0)));
   }
 
   // Chocar con un aparato o con alguien a salvo lo activa. Cada uno sirve una vez.
@@ -504,13 +551,22 @@
       if (gift === 'meds') { p.medkit++; p.cure++; }
       else if (gift === 'ammo') p.bullets += 10;
       else { p.lure++; p.molotov++; }
-      const up = s.tiles.indexOf(T.UP), ux = up % W, uy = (up - ux) / W;
-      for (const [dx, dy] of [[0, 0], ...DIRS]) s.seen[at(ux + dx, uy + dy)] = 1;
+      revealExit(s);
       say(s, `«Yo me quedo. Llévate ${{ meds: 'un botiquín y un antiviral', ammo: 'estas diez balas', tools: 'un despertador y un molotov' }[gift]}». Te marca la escalera en el plano.`, 'good');
     }
     emit(s, { type: 'use' });
     s.used[i] = 1;
     return true;
+  }
+
+  const BAR_HP = 16;
+  function doorNear(s) {
+    const near = DIRS.map(([dx, dy]) => ({ x: s.player.x + dx, y: s.player.y + dy }))
+      .filter((d) => inside(d.x, d.y) && !zombieAt(s, d.x, d.y));
+    const open = near.find((d) => s.tiles[at(d.x, d.y)] === T.OPEN);
+    if (open) return { ...open, open: true };
+    const shut = near.find((d) => s.tiles[at(d.x, d.y)] === T.DOOR);
+    return shut ? { ...shut, open: false } : null;
   }
 
   const ACTIONS = {
@@ -521,6 +577,12 @@
       if (z) { melee(s, z); return true; }
       const i = at(x, y);
       if (usable(s.tiles[i])) return use(s, x, y);
+      if (s.tiles[i] === T.BARRED) {
+        s.tiles[i] = T.DOOR; delete s.bars[i]; p.planks++;
+        say(s, 'Quitas las tablas y te las guardas.');
+        emit(s, { type: 'door' });
+        return true;
+      }
       if (!passable(s.tiles[i])) return false;
       if (s.tiles[i] === T.DOOR) { s.tiles[i] = T.OPEN; emit(s, { type: 'door' }); }
       p.x = x; p.y = y;
@@ -535,8 +597,25 @@
       return true;
     },
     wait() { return true; },
+    // Cierra la puerta contigua; si ya está cerrada, la atranca con tablas.
+    door(s) {
+      const p = s.player, d = doorNear(s);
+      if (!d) { say(s, 'No hay ninguna puerta libre al lado.'); return false; }
+      const i = at(d.x, d.y);
+      if (d.open) { s.tiles[i] = T.DOOR; say(s, 'Cierras la puerta.'); }
+      else {
+        if (p.planks < 1) { say(s, 'La puerta ya está cerrada. Para atrancarla necesitas tablas.'); return false; }
+        p.planks--;
+        s.tiles[i] = T.BARRED; s.bars[i] = BAR_HP;
+        say(s, 'Atrancas la puerta. Muévete contra ella para quitar las tablas.', 'good');
+        noise(s, p.x, p.y, 5);
+      }
+      emit(s, { type: 'door' });
+      return true;
+    },
     shoot(s, { id }) {
       const p = s.player, key = ammoKey(p.gun), g = GUNS[p.gun];
+      if (!g) { say(s, `No llevas arma a distancia. Pelea con ${MELEE_USE[p.melee]}: muévete contra el zombie.`, 'warn'); return false; }
       const z = findTarget(s, id);
       if (!z) { say(s, 'No hay ningún zombie a la vista.'); return false; }
       if (!canShoot(s)) { say(s, `Clic. ${g.name} sin munición. Pelea con ${MELEE_USE[p.melee]}: muévete contra el zombie.`, 'warn'); return false; }
@@ -551,7 +630,7 @@
       if (p.gun === 'crossbow' && rnd(s) < 0.65 && s.tiles[at(z.x, z.y)] === T.FLOOR && !s.items.some((i) => i.x === z.x && i.y === z.y)) {
         s.items.push({ kind: 'bolts', n: 1, x: z.x, y: z.y });
       }
-      noise(s, p.x, p.y, perk(s, 'silencer') ? Math.ceil(g.noise / 2) : g.noise);
+      noise(s, p.x, p.y, Math.ceil(g.noise * (perk(s, 'silencer') ? 0.5 : 1) * (p.cls === 'cop' && p.gun !== 'crossbow' ? 1.25 : 1)));
       return true;
     },
     molotov(s, { id }) {
@@ -600,7 +679,7 @@
     },
     swap(s) {
       const p = s.player;
-      if (p.guns.length < 2) { say(s, `Solo llevas un arma a distancia. Para usar ${MELEE_USE[p.melee]}, muévete contra un zombie que tengas al lado.`, 'info'); return false; }
+      if (p.guns.length < 2) { say(s, `${p.guns.length ? 'Solo llevas un' : 'No llevas ningún'} arma a distancia. Para usar ${MELEE_USE[p.melee]}, muévete contra un zombie que tengas al lado.`, 'info'); return false; }
       p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
       say(s, `Arma a distancia: ${GUNS[p.gun].name.toLowerCase()}.`);
       return false; // cambiar de arma es gratis
@@ -621,6 +700,16 @@
 
   function choosePerk(s, i) {
     const k = s.perkChoices[i];
+    if (s.phase === 'reward' && k) {
+      const p = s.player;
+      if (k === 'rest') { p.max += 6; p.hp = p.max; p.infection = 0; }
+      else if (k === 'blade') p.melee = 'katana';
+      else { p.bullets += 20; p.molotov += 2; if (!p.guns.includes('rifle')) p.guns.push('rifle'); p.gun = 'rifle'; }
+      s.perkChoices = [];
+      s.phase = 'play';
+      say(s, `Te llevas: ${REWARDS[k].name.toLowerCase()}.`, 'good');
+      return true;
+    }
     if (s.phase !== 'perk' || !k) return false;
     const p = s.player;
     p.perks[k] = perk(s, k) + 1;
@@ -640,12 +729,18 @@
       const x = z.x + dx, y = z.y + dy;
       if (!inside(x, y)) continue;
       const d = dist[at(x, y)];
-      if (d < 0 || d > bd || !passable(s.tiles[at(x, y)]) || (best && d >= bd)) continue;
+      if (d < 0 || d > bd || !(passable(s.tiles[at(x, y)]) || s.tiles[at(x, y)] === T.BARRED) || (best && d >= bd)) continue;
       if (zombieAt(s, x, y) || (x === s.player.x && y === s.player.y)) continue;
       best = { x, y }; bd = d;
     }
     if (!best) return false;
     const i = at(best.x, best.y);
+    if (s.tiles[i] === T.BARRED) {
+      s.bars[i] -= z.type === 'director' || z.type === 'colossus' ? 8 : int(s, 1, 2);
+      emit(s, { type: 'pound', x: best.x, y: best.y });
+      if (s.bars[i] <= 0) breakBar(s, i);
+      return true;
+    }
     if (s.tiles[i] === T.DOOR) {
       if (rnd(s) < 0.5) return true; // aporrea la puerta
       s.tiles[i] = T.OPEN;
@@ -653,6 +748,75 @@
     }
     z.x = best.x; z.y = best.y;
     return true;
+  }
+
+  function breakBar(s, i) {
+    s.tiles[i] = T.OPEN;
+    delete s.bars[i];
+    say(s, '¡Revientan la barricada!', 'bad');
+  }
+
+  // Casillas que recorrerá la embestida, hasta topar con algo.
+  function chargePath(s, z) {
+    const out = [];
+    for (let n = 1; n <= 7; n++) {
+      const x = z.x + z.charge.dx * n, y = z.y + z.charge.dy * n;
+      if (!inside(x, y) || !passable(s.tiles[at(x, y)])) break;
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  // El director avisa un turno antes de embestir. Si se estampa, queda aturdido y recibe el doble.
+  function directorTurn(s, z, sees, near) {
+    const p = s.player;
+    if (z.stun > 0) { z.stun--; return true; }
+    if (z.charge) {
+      const path = chargePath(s, z), { dx, dy } = z.charge;
+      z.charge = null;
+      for (const c of path) {
+        if (c.x === p.x && c.y === p.y) {
+          say(s, '¡El director te embiste!', 'bad');
+          hurtPlayer(s, int(s, 8, 11), 'El director te ha despedido. Definitivamente.');
+          return true;
+        }
+        if (zombieAt(s, c.x, c.y)) return true;
+        if (s.tiles[at(c.x, c.y)] === T.DOOR) s.tiles[at(c.x, c.y)] = T.OPEN;
+        z.x = c.x; z.y = c.y;
+      }
+      const i = at(z.x + dx, z.y + dy);
+      if (!passable(s.tiles[i])) {
+        if (s.tiles[i] === T.BARRED) breakBar(s, i);
+        z.stun = 3;
+        emit(s, { type: 'crash', x: z.x, y: z.y });
+        say(s, 'El director se estampa y queda aturdido. ¡Ahora recibe el doble de daño!', 'good');
+      }
+      return true;
+    }
+    if (!z.called && z.hp <= z.max / 2) {
+      z.called = true;
+      let n = 2;
+      for (const [dx, dy] of DIRS) {
+        const x = z.x + dx, y = z.y + dy;
+        if (!n || !passable(s.tiles[at(x, y)]) || zombieAt(s, x, y) || (x === p.x && y === p.y)) continue;
+        addZombie(s, 'runner', x, y).target = { x: p.x, y: p.y };
+        n--;
+      }
+      emit(s, { type: 'scream', x: z.x, y: z.y });
+      say(s, '«¡REUNIÓN URGENTE!» El director llama a su equipo.', 'bad');
+      return true;
+    }
+    const dx = p.x - z.x, dy = p.y - z.y;
+    if (sees && near >= 2 && near <= 6 && (!dx || !dy || Math.abs(dx) === Math.abs(dy)) && rnd(s) < 0.7) {
+      z.charge = { dx: Math.sign(dx), dy: Math.sign(dy) };
+      if (chargePath(s, z).some((c) => c.x === p.x && c.y === p.y)) {
+        emit(s, { type: 'wake', x: z.x, y: z.y });
+        say(s, 'El director baja la cabeza y escarba. ¡Apártate de la línea roja!', 'bad');
+        return true;
+      }
+      z.charge = null;
+    }
+    return false;
   }
 
   function zombieTurn(s, z, paths) {
@@ -663,7 +827,9 @@
       if (near <= 1) { wake(s, z); z.target = { x: p.x, y: p.y }; }
       return;
     }
-    if (near <= Math.max(1, sight) && s.vis[at(z.x, z.y)]) {
+    const sees = near <= Math.max(1, sight) && !!s.vis[at(z.x, z.y)];
+    if (z.type === 'director' && directorTurn(s, z, sees, near)) return;
+    if (sees) {
       if (z.type === 'screamer' && !z.screamed) {
         z.screamed = true;
         emit(s, { type: 'scream', x: z.x, y: z.y });
@@ -692,8 +858,10 @@
     if (z.target) {
       if (z.x === z.target.x && z.y === z.target.y) { z.target = null; return; }
       const key = at(z.target.x, z.target.y);
-      if (!paths.has(key)) paths.set(key, bfs(s, z.target.x, z.target.y));
-      stepToward(s, z, paths.get(key));
+      const path = (k, opts) => { if (!paths.has(k)) paths.set(k, bfs(s, z.target.x, z.target.y, opts)); return paths.get(k); };
+      let dist = path(key);
+      if (dist[at(z.x, z.y)] < 0) dist = path(`${key}b`, { barred: true }); // sin otro camino, a por la barricada
+      stepToward(s, z, dist);
     } else if (rnd(s) < 0.2) {
       const [dx, dy] = pick(s, DIRS), x = z.x + dx, y = z.y + dy;
       const t = s.tiles[at(x, y)];
@@ -719,7 +887,7 @@
     }
     // La horda trepa por la fachada y sale por la escalera.
     const boss = h.t === 12 && h.state === 'coming';
-    if (boss || s.turn % 3 === 0) {
+    if (boss || s.turn % 2 === 0) {
       for (let i = 0; i < 30; i++) {
         const side = int(s, 0, 3);
         const x = side === 0 ? 1 : side === 1 ? W - 2 : int(s, 1, W - 2);
@@ -775,7 +943,7 @@
   // Devuelve {dx, dy} hacia el destino usando solo lo que el jugador ya ha visto.
   function stepTo(s, x, y) {
     const p = s.player;
-    if (!inside(x, y) || !s.seen[at(x, y)] || !(passable(s.tiles[at(x, y)]) || usable(s.tiles[at(x, y)]))) return null;
+    if (!inside(x, y) || !s.seen[at(x, y)] || !(passable(s.tiles[at(x, y)]) || s.tiles[at(x, y)] === T.BARRED || usable(s.tiles[at(x, y)]))) return null;
     const d = bfs(s, x, y, { seenOnly: true });
     const here = d[at(p.x, p.y)];
     if (here <= 0) return null;
@@ -808,7 +976,7 @@
   const score = (s) => s.floor * 100 + s.kills * 10 + (s.phase === 'won' ? 1000 + Math.max(0, 1500 - s.turn) : 0);
 
   globalThis.ZS = {
-    W, H, ROOF, SAVE_VERSION, T, ZOMBIES, MELEE, GUNS, ITEMS, THEMES, PERKS, ROOMS,
+    W, H, ROOF, SAVE_VERSION, T, ZOMBIES, MELEE, GUNS, ITEMS, THEMES, PERKS, ROOMS, CLASSES, REWARDS, BAR_HP, BOSS_FLOOR, doorNear, chargePath,
     at, cheb, passable, usable, isDark, canShoot, bfs, newGame, enterFloor, act, choosePerk, stepTo, exploreStep,
     visibleZombies, zombieAt, hitChance, ammoKey, score,
   };

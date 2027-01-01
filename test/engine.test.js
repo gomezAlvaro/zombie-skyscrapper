@@ -7,7 +7,7 @@ const Z = globalThis.ZS, { T, at, ROOF } = Z;
 function arena() {
   const s = Z.newGame(1);
   s.tiles = s.tiles.map((_, i) => { const x = i % Z.W, y = (i - x) / Z.W; return x && y && x < Z.W - 1 && y < Z.H - 1 ? T.FLOOR : T.WALL; });
-  Object.assign(s, { zombies: [], items: [] });
+  Object.assign(s, { zombies: [], items: [], bars: {} });
   Object.assign(s.player, { x: 10, y: 10 });
   Z.act(s, { type: 'wait' });
   return s;
@@ -22,7 +22,8 @@ test('todas las plantas son transitables y la salida (y la tarjeta) alcanzable',
     const goal = s.tiles.indexOf(f === ROOF ? T.PAD : T.UP);
     assert.ok(goal >= 0 && d[goal] > 0, `semilla ${seed}, planta ${f}`);
     s.tiles.forEach((t, i) => assert.ok(!Z.passable(t) || d[i] >= 0, `zona aislada: semilla ${seed}, planta ${f}`));
-    if (s.needCard) assert.ok(s.items.some((i) => i.kind === 'card' && d[at(i.x, i.y)] > 0));
+    if (f === Z.BOSS_FLOOR) assert.ok(s.needCard && s.zombies.some((z) => z.type === 'director'));
+    else if (s.needCard) assert.ok(s.items.some((i) => i.kind === 'card' && d[at(i.x, i.y)] > 0));
   }
 });
 
@@ -37,7 +38,7 @@ test('guardar y cargar no altera la partida', () => {
 });
 
 test('invariantes durante partidas completas', () => {
-  for (let seed = 100; seed < 115; seed++) playout(seed, 8000, (s) => {
+  for (let seed = 100; seed < 105; seed++) for (const cls of Object.keys(Z.CLASSES)) playout(seed, 8000, (s) => {
     const p = s.player;
     assert.ok(p.hp >= 0 && p.hp <= p.max && p.infection >= 0 && p.infection <= 100);
     assert.ok(p.bullets >= 0 && p.shells >= 0 && p.medkit >= 0);
@@ -47,7 +48,7 @@ test('invariantes durante partidas completas', () => {
       assert.ok(!cells.has(at(z.x, z.y)), 'dos criaturas en la misma casilla');
       cells.add(at(z.x, z.y));
     }
-  });
+  }, cls);
 });
 
 test('el disparo atrae a zombies que no te ven; el silenciador reduce el alcance', () => {
@@ -167,4 +168,72 @@ test('armas nuevas: fusil gasta dos balas, la katana barre, la ballesta atravies
     while (z.hp === 999) Z.act(s, { type: 'shoot' });
     assert.ok(999 - z.hp >= min && 999 - z.hp <= max, gun);
   }
+});
+
+test('acciones al azar con cada personaje no rompen nada', () => {
+  const types = ['move', 'move', 'move', 'move', 'move', 'door', 'door', 'shoot', 'molotov', 'lure', 'heal', 'cure', 'swap', 'wait', 'climb'];
+  let seed = 9;
+  const r = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (const cls of Object.keys(Z.CLASSES)) for (let g = 0; g < 10; g++) {
+    const s = Z.newGame(g, cls), p = s.player;
+    Z.enterFloor(s, 1 + (g % 8));
+    Object.assign(p, { hp: 500, max: 500, planks: 20, lure: 5, molotov: 5 });
+    for (let i = 0; i < 400 && ['play', 'perk', 'reward'].includes(s.phase); i++) {
+      if (s.phase !== 'play') { Z.choosePerk(s, r(3)); continue; }
+      const step = r(2) ? Z.exploreStep(s) : null;
+      Z.act(s, { type: types[r(types.length)], dx: r(3) - 1, dy: r(3) - 1, ...step });
+      assert.ok([p.hp, p.bullets, p.bolts, p.shells, p.planks, p.infection].every((n) => Number.isFinite(n) && n >= 0));
+      const cells = [p, ...s.zombies].map((c) => at(c.x, c.y));
+      assert.equal(new Set(cells).size, cells.length);
+      assert.ok(cells.every((c) => Z.passable(s.tiles[c])));
+      s.tiles.forEach((t, k) => assert.equal(t === T.BARRED, s.bars[k] > 0));
+      if (s.floor > Z.ROOF) break;
+    }
+  }
+});
+
+test('puertas: cerrar, atrancar, aguantar golpes y recuperar las tablas', () => {
+  const s = arena(), p = s.player, i = at(11, 10);
+  for (let y = 1; y < Z.H - 1; y++) s.tiles[at(11, y)] = T.WALL;
+  s.tiles[i] = T.OPEN; p.planks = 1;
+  const door = () => Z.act(s, { type: 'door' });
+  assert.ok(door()); assert.equal(s.tiles[i], T.DOOR);
+  assert.ok(door()); assert.equal(s.tiles[i], T.BARRED); assert.equal(p.planks, 0);
+  assert.equal(s.vis[at(13, 10)], 0, 'no se ve a través');
+  Z.act(s, { type: 'move', dx: 1, dy: 0 });
+  assert.equal(s.tiles[i], T.DOOR); assert.equal(p.planks, 1);
+  door();
+  put(s, 'walker', 12, 10, { target: { x: 10, y: 10 } });
+  let turns = 0;
+  while (s.tiles[i] === T.BARRED && turns < 100) { s.zombies[0].target = { x: 10, y: 10 }; Z.act(s, { type: 'wait' }); turns++; }
+  assert.ok(turns >= 8 && turns < 60, `aguanta ${turns} turnos`);
+});
+
+test('el director avisa, embiste, se aturde contra la pared y da botín', () => {
+  const s = arena(), p = s.player;
+  const z = put(s, 'director', 14, 10, { hp: 40, max: 40, energy: 0 });
+  while (!z.charge) { Object.assign(z, { x: 14, y: 10, energy: 20 }); p.hp = p.max; Z.act(s, { type: 'wait' }); }
+  assert.deepEqual(z.charge, { dx: -1, dy: 0 });
+  s.tiles[at(8, 10)] = T.WALL;
+  z.energy = 20;
+  Z.act(s, { type: 'move', dx: 0, dy: 1 });
+  assert.equal(p.hp, p.max, 'esquivado');
+  assert.equal(z.x, 9); assert.equal(z.stun, 3);
+  z.energy = -999; z.hp = 5;
+  Z.act(s, { type: 'move', dx: -1, dy: -1 });
+  while (s.phase === 'play') Z.act(s, { type: 'move', dx: z.x - p.x, dy: z.y - p.y });
+  assert.equal(s.phase, 'reward'); assert.ok(p.card);
+  const bullets = p.bullets;
+  assert.ok(Z.choosePerk(s, s.perkChoices.indexOf('arsenal')));
+  assert.equal(s.phase, 'play'); assert.equal(p.bullets, bullets + 20); assert.equal(p.gun, 'rifle');
+});
+
+test('personajes: el bombero no dispara y el conserje ve la escalera', () => {
+  const fire = Z.newGame(3, 'fire'), before = fire.turn;
+  put(fire, 'walker', fire.player.x + 1, fire.player.y);
+  assert.equal(Z.act(fire, { type: 'shoot' }), false);
+  assert.equal(fire.turn, before);
+  const jan = Z.newGame(3, 'janitor');
+  assert.ok(jan.seen[jan.tiles.indexOf(T.UP)]);
+  assert.ok(Z.newGame(3, 'janitor').player !== jan.player);
 });

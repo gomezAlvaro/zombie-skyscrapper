@@ -34,6 +34,7 @@
     kill: () => tone(90, 35, 0.25, 'triangle', 0.14), pickup: () => tone(520, 880, 0.1, 'triangle', 0.07), door: () => tone(90, 70, 0.07),
     scream: () => tone(900, 380, 0.5, 'sawtooth', 0.07), fire: () => tone(200, 30, 0.4, 'sawtooth', 0.1), heal: () => tone(330, 660, 0.2, 'sine', 0.08),
     spit: () => tone(240, 90, 0.18, 'triangle', 0.1), ring: () => tone(1500, 1400, 0.25, 'square', 0.04), wake: () => tone(70, 140, 0.35, 'sawtooth', 0.09), use: () => tone(300, 200, 0.12, 'triangle', 0.08), power: () => tone(50, 160, 0.7, 'sawtooth', 0.07),
+    pound: () => tone(85, 45, 0.12, 'square', 0.07), crash: () => tone(130, 30, 0.45, 'sawtooth', 0.13),
     climb: () => tone(260, 520, 0.3, 'triangle', 0.08), flare: () => tone(300, 1400, 0.6, 'sine', 0.07), heli: () => tone(70, 60, 0.9, 'square', 0.1),
   };
 
@@ -57,21 +58,23 @@
     const dl = el('dl', null, 'keys');
     for (const [k, v] of [
       ['WASD / flechas', 'Moverte y golpear. Q E Z C o el teclado numérico para las diagonales.'],
-      ['F', 'Disparar al zombie marcado. El ruido atrae a los demás.'], ['G', 'Lanzar un molotov'], ['T', 'Dejar un despertador: suena a los 4 turnos y atrae a la horda'],
+      ['F', 'Disparar al zombie marcado. El ruido atrae a los demás.'], ['G', 'Lanzar un molotov'], ['R', 'Cerrar la puerta de al lado; otra vez para atrancarla con tablas'], ['T', 'Dejar un despertador: suena a los 4 turnos y atrae a la horda'],
       ['H / J', 'Botiquín / antiviral'], ['X', 'Cambiar de arma a distancia. El arma cuerpo a cuerpo se usa sola al golpear.'], ['O', 'Explorar solo hasta ver peligro'], ['Chocar', 'Usa máquinas, cámaras y generadores, o habla con supervivientes.'],
       ['Espacio', 'Esperar un turno'], ['Intro', 'Subir la escalera'], ['M', 'Silenciar'],
       ['Ratón / táctil', 'Toca un sitio para ir, o un zombie para atacarlo.'],
     ]) dl.append(el('dt', k), el('dd', v));
     return dl;
   };
-  const begin = () => { s = Z.newGame(); save(); refresh(); };
+  const begin = (cls) => { s = Z.newGame(undefined, cls); save(); refresh(); };
+  const chooseClass = () => open('¿Quién sube?', '', [], Object.entries(Z.CLASSES)
+    .map(([cls, c], i) => ({ label: `${i + 1}. ${c.name}`, text: c.text, run: () => begin(cls) })));
 
   function showTitle() {
     const best = store.get(BEST);
     const body = [el('p', 'Ocho plantas infestadas te separan de la azotea. Arriba hay un helipuerto y una bengala. Aquí no se baja: se sube.')];
     if (best) body.push(el('p', `Récord: ${best.score} puntos (${best.won ? 'rescatado' : best.floor ? 'planta ' + best.floor : 'vestíbulo'}).`));
     body.push(keysHelp());
-    const fresh = { label: 'Partida nueva', text: 'Si mueres, empiezas desde la calle.', run: begin };
+    const fresh = { label: 'Partida nueva', text: 'Si mueres, empiezas desde la calle.', run: chooseClass };
     open('Zombie Skyscrapper', '', body, canResume
       ? [{ label: 'Continuar', text: `${placeName()}, turno ${s.turn}`, run: refresh }, fresh] : [fresh]);
   }
@@ -79,6 +82,8 @@
   const showPerks = () => open(s.floor + 1 === ROOF ? 'Un tramo más y estás en la azotea' : `Subes a la planta ${s.floor + 1}`, '',
     [el('p', 'Recuperas el aliento en el rellano. Elige una mejora:')],
     s.perkChoices.map((k, i) => ({ label: `${i + 1}. ${Z.PERKS[k].name}`, text: Z.PERKS[k].text, run: () => { Z.choosePerk(s, i); save(); refresh(); } })));
+  const showReward = () => open('El despacho es tuyo', 'good', [el('p', 'El director ya no firma nada más. Elige qué te llevas:')],
+    s.perkChoices.map((k, i) => ({ label: `${i + 1}. ${Z.REWARDS[k].name}`, text: Z.REWARDS[k].text, run: () => { Z.choosePerk(s, i); save(); refresh(); } })));
   function showEnd() {
     const won = s.phase === 'won', score = Z.score(s), best = store.get(BEST);
     store.del(SAVE);
@@ -87,14 +92,14 @@
     open(won ? 'Rescatado' : 'Has muerto', won ? 'good' : 'bad', [
       el('p', won ? 'El edificio se hace pequeño bajo el helicóptero. Lo has conseguido.' : s.cause),
       el('p', `${placeName()}. ${s.kills} bajas en ${s.turn} turnos. ${score} puntos${record ? ', nuevo récord' : ''}.`),
-    ], [{ label: won ? 'Volver a la calle' : 'Intentarlo otra vez', run: begin }]);
+    ], [{ label: won ? 'Volver a la calle' : 'Intentarlo otra vez', run: chooseClass }]);
   }
 
   // ---------- panel lateral ----------
   const placeName = () => (s.floor === ROOF ? 'Azotea' : s.floor === 0 ? 'Vestíbulo' : `Planta ${s.floor}: ${Z.THEMES[s.theme].name}`);
   const target = () => (s.phase === 'play' ? Z.visibleZombies(s)[0] : null);
   const buttons = {};
-  for (const [id, key, label] of [['shoot', 'F', 'Disparar'], ['molotov', 'G', 'Molotov'], ['lure', 'T', 'Despertador'], ['heal', 'H', 'Botiquín'], ['cure', 'J', 'Antiviral'],
+  for (const [id, key, label] of [['shoot', 'F', 'Disparar'], ['molotov', 'G', 'Molotov'], ['door', 'R', 'Puerta'], ['lure', 'T', 'Despertador'], ['heal', 'H', 'Botiquín'], ['cure', 'J', 'Antiviral'],
     ['swap', 'X', 'Cambiar arma'], ['explore', 'O', 'Explorar'], ['wait', 'Espacio', 'Esperar'], ['climb', 'Intro', 'Subir'], ['help', '?', 'Ayuda']]) {
     const b = el('button'); b.type = 'button';
     const name = el('span', label);
@@ -109,11 +114,11 @@
     $('place').textContent = s.heli.state === 'coming' ? `Helicóptero en ${s.heli.t}` : s.heli.state === 'landed' ? '¡Al helicóptero!' : placeName();
     $('hp').textContent = `${p.hp} / ${p.max}`; $('hpBar').style.width = `${(100 * p.hp) / p.max}%`;
     $('inf').textContent = `${p.infection} %`; $('infBar').style.width = `${p.infection}%`;
-    const m = Z.MELEE[p.melee], bonus = 2 * (p.perks.strong || 0);
+    const m = Z.MELEE[p.melee], bonus = 2 * (p.perks.strong || 0) - (p.cls === 'nurse' ? 1 : 0);
     $('melee').textContent = `${m.name} ${m.dmg[0] + bonus}–${m.dmg[1] + bonus}`;
-    $('gun').textContent = `${Z.GUNS[p.gun].name} (${ammo})`;
+    $('gun').textContent = p.gun ? `${Z.GUNS[p.gun].name} (${ammo})` : 'Ninguna';
     const loaded = Z.canShoot(s);
-    $('kills').textContent = s.kills; $('turn').textContent = s.turn;
+    $('who').textContent = Z.CLASSES[p.cls].name; $('kills').textContent = s.kills; $('turn').textContent = s.turn;
     $('perks').textContent = Object.entries(p.perks).map(([k, n]) => Z.PERKS[k].name + (n > 1 ? ` ×${n}` : '')).join(', ');
     $('tower').replaceChildren(...Array.from({ length: ROOF + 1 }, (_, i) => {
       const f = ROOF - i;
@@ -123,6 +128,8 @@
     $('log').scrollTop = $('log').scrollHeight;
     const up = s.tiles[at(p.x, p.y)] === T.UP;
     buttons.shoot.set(t && loaded ? `Disparar ${Math.round(Z.hitChance(s, t) * 100)} %` : 'Disparar', !t || !loaded);
+    const d = Z.doorNear(s);
+    buttons.door.set(d?.open ? 'Cerrar puerta' : `Atrancar ×${p.planks}`, !d || (!d.open && !p.planks));
     buttons.lure.set(`Despertador ×${p.lure}`, !p.lure);
     buttons.molotov.set(`Molotov ×${p.molotov}`, !p.molotov);
     buttons.heal.set(`Botiquín ×${p.medkit}`, !p.medkit || p.hp === p.max, p.medkit > 0 && p.hp < p.max * 0.4);
@@ -141,6 +148,7 @@
     for (const type of new Set(s.events.map((e) => e.type))) SOUNDS[type]?.();
     save(); refresh();
     if (s.phase === 'perk') showPerks();
+    else if (s.phase === 'reward') showReward();
     else if (s.phase !== 'play') { stopAuto(); setTimeout(showEnd, s.phase === 'won' ? 2200 : 700); }
     return spent;
   }
@@ -165,6 +173,7 @@
     if (id === 'help') return showHelp();
     if (id === 'explore') {
       if (target()) { s.log.push({ text: 'Hay zombies a la vista: no es momento de explorar a ciegas.', tone: 'warn', turn: s.turn }); return refresh(); }
+      if (!Z.exploreStep(s) && s.tiles[at(s.player.x, s.player.y)] !== T.UP) { s.log.push({ text: 'No queda nada que explorar por aquí.', tone: '', turn: s.turn }); return refresh(); }
       return travel(() => Z.exploreStep(s));
     }
     perform({ type: id });
@@ -175,7 +184,7 @@
     ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
   };
-  const KEYS = { KeyF: 'shoot', KeyG: 'molotov', KeyT: 'lure', KeyH: 'heal', KeyJ: 'cure', KeyX: 'swap', KeyO: 'explore', Space: 'wait', Numpad5: 'wait', Enter: 'climb', NumpadEnter: 'climb' };
+  const KEYS = { KeyF: 'shoot', KeyG: 'molotov', KeyT: 'lure', KeyR: 'door', KeyH: 'heal', KeyJ: 'cure', KeyX: 'swap', KeyO: 'explore', Space: 'wait', Numpad5: 'wait', Enter: 'climb', NumpadEnter: 'climb' };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -211,5 +220,5 @@
   const frame = (now) => { renderer.draw(s, target(), now); requestAnimationFrame(frame); };
   refresh();
   requestAnimationFrame(frame);
-  if (s.phase === 'perk') showPerks(); else showTitle();
+  if (s.phase === 'perk') showPerks(); else if (s.phase === 'reward') showReward(); else showTitle();
 })();

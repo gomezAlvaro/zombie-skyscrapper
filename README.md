@@ -13,6 +13,9 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 ## Cómo se juega
 
 - Ocho plantas generadas al azar (vestíbulo, oficinas, clínica, seguridad, restaurante, apagón) y la azotea.
+- Cuatro personajes: policía, bombero (sin arma a distancia), enfermera y conserje (ve siempre la escalera).
+- Cierra puertas para cortar la vista y atráncalas con tablas para frenar a la horda.
+- En la planta 4 espera el director. Avisa antes de embestir: apártate para que se estampe y pégale mientras está aturdido.
 - Busca la escalera de subida. Algunas piden una tarjeta de acceso que está en la misma planta.
 - Cada planta que subes te da a elegir una de tres mejoras.
 - **El ruido importa**: un disparo atrae a todo el que lo oiga. El cuerpo a cuerpo es discreto.
@@ -26,6 +29,7 @@ Para desarrollar con servidor local (Node 20 o superior): `npm start` y abre <ht
 | --- | --- |
 | WASD, flechas o teclado numérico | Mover y golpear (Q E Z C en diagonal) |
 | F / G | Disparar / lanzar molotov |
+| R | Cerrar la puerta de al lado; otra vez para atrancarla |
 | T | Dejar un despertador |
 | H / J | Botiquín / antiviral |
 | X | Cambiar de arma a distancia (la de cuerpo a cuerpo se usa sola al golpear) |
@@ -44,6 +48,7 @@ También se juega con ratón o pantalla táctil: toca un sitio para ir o un zomb
 | Escupidor | Escupe bilis infecciosa a distancia |
 | Antidisturbios | Blindado: las balas le hacen la mitad. Usa ballesta o cuerpo a cuerpo |
 | Durmiente | Parece un cadáver hasta que te acercas |
+| Director | Jefe de la planta 4: embiste y convoca reuniones urgentes |
 | Coloso | Te espera en la azotea |
 
 ## Código
@@ -52,4 +57,4 @@ También se juega con ratón o pantalla táctil: toca un sitio para ir o un zomb
 - `src/render.js`: dibujo en canvas.
 - `src/ui.js`: controles, paneles, sonido y guardado.
 - `npm test`: pruebas del motor.
-- `npm run balance`: un bot juega 300 partidas y resume victorias y muertes, para ajustar la dificultad.
+- `npm run balance`: un bot juega 400 partidas repartidas entre los personajes y resume victorias y muertes, para ajustar la dificultad.

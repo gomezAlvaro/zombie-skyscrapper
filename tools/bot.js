@@ -2,9 +2,18 @@
 import '../src/engine.js';
 const { act, choosePerk, exploreStep, stepTo, visibleZombies, cheb, canShoot, usable, at, T, W, ROOF } = globalThis.ZS;
 
+const ZS = globalThis.ZS;
+
 export function botStep(s) {
-  if (s.phase === 'perk') return choosePerk(s, 0);
+  if (s.phase === 'perk' || s.phase === 'reward') return choosePerk(s, 0);
   const p = s.player;
+  const boss = visibleZombies(s).find((z) => z.charge);
+  if (boss && ZS.chargePath(s, boss).some((c) => c.x === p.x && c.y === p.y)) { // esquiva hacia un lado
+    const { dx, dy } = boss.charge;
+    for (const [mx, my] of [[-dy, dx], [dy, -dx]]) {
+      if (ZS.passable(s.tiles[at(p.x + mx, p.y + my)]) && !ZS.zombieAt(s, p.x + mx, p.y + my)) return act(s, { type: 'move', dx: mx, dy: my });
+    }
+  }
   if (p.hp < p.max * 0.5 && p.medkit) return act(s, { type: 'heal' });
   if (p.infection > 45 && p.cure) return act(s, { type: 'cure' });
   const foes = visibleZombies(s).filter((z) => cheb(z, p) <= 8);
@@ -28,13 +37,18 @@ export function botStep(s) {
   }
   const step = exploreStep(s);
   if (step) return act(s, { type: 'move', ...step });
+  if (tile === T.UP && s.needCard && !p.card) { // a por quien tiene la tarjeta
+    const z = s.zombies.find((o) => o.type === 'director');
+    const go = z && stepTo(s, z.x, z.y);
+    return act(s, go ? { type: 'move', ...go } : { type: 'wait' });
+  }
   if (tile === T.UP) return act(s, { type: 'climb' });
   return act(s, { type: 'wait' });
 }
 
-export function playout(seed, maxSteps = 8000, check = () => {}) {
-  const s = globalThis.ZS.newGame(seed);
+export function playout(seed, maxSteps = 8000, check = () => {}, cls = 'cop') {
+  const s = globalThis.ZS.newGame(seed, cls);
   let n = 0;
-  while ((s.phase === 'play' || s.phase === 'perk') && n++ < maxSteps) { botStep(s); check(s); }
+  while (['play', 'perk', 'reward'].includes(s.phase) && n++ < maxSteps) { botStep(s); check(s); }
   return s;
 }
