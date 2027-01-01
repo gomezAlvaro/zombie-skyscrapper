@@ -1,0 +1,12 @@
+{
+  "name": "zombie-skyscrapper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Roguelike por turnos: sube el rascacielos, llega a la azotea y escapa en helicóptero.",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test",
+    "balance": "node tools/balance.js"
+  }
+}

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zombie Skyscrapper</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23101820'/><path d='M4 3v10M12 3v10M4 8h8' stroke='%23ffb03a' stroke-width='2.5'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game">
+    <div id="stage"><canvas id="view" aria-label="Mapa de la planta"></canvas></div>
+    <aside id="side">
+      <div id="tower" aria-hidden="true"></div>
+      <div id="stats">
+        <h1 id="place"></h1>
+        <div class="bar hp"><span>Vida</span><b id="hp"></b><i id="hpBar"></i></div>
+        <div class="bar inf"><span>Infección</span><b id="inf"></b><i id="infBar"></i></div>
+        <dl>
+          <dt>Cuerpo a cuerpo</dt><dd id="melee"></dd>
+          <dt>Arma</dt><dd id="gun"></dd>
+          <dt>Bajas</dt><dd id="kills"></dd>
+          <dt>Turno</dt><dd id="turn"></dd>
+        </dl>
+        <p id="perks"></p>
+      </div>
+      <div id="log" role="log" aria-live="polite"></div>
+    </aside>
+    <nav id="actions" aria-label="Acciones"></nav>
+  </main>
+  <dialog id="panel"></dialog>
+  <script src="src/engine.js"></script>
+  <script src="src/render.js"></script>
+  <script src="src/ui.js"></script>
+</body>
+</html>
